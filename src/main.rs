@@ -3,6 +3,7 @@ mod config;
 mod edit;
 mod llm;
 mod repomap;
+mod whole;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ use std::process::Command;
 fn usage() -> ! {
     eprintln!(
         "uso:\n  mini-aider-codex map [DIR]\n  mini-aider-codex apply [--root DIR] [--dry-run] [ARQUIVO_DA_RESPOSTA|-]\n\
-  mini-aider-codex config [--config ARQUIVO] [--init]\n  mini-aider-codex chat [--root DIR] [--config ARQUIVO] [--file F]... [--apply] [--no-stream] \"pedido\"\n\
+  mini-aider-codex config [--config ARQUIVO] [--init]\n  mini-aider-codex chat [--root DIR] [--config ARQUIVO] [--file F]... [--apply] [--no-stream] [--whole [--allow-shrink]] \"pedido\"\n\
          \n`apply` lê uma resposta de modelo com blocos SEARCH/REPLACE (stdin se '-'),\n\
          aplica no repositório git em DIR e faz um commit automático."
     );
@@ -83,8 +84,22 @@ fn apply_reply(root: &Path, dry: bool, reply: &str) -> Result<(), String> {
         }
         return Ok(());
     }
+    let names = write_and_commit(&root, &staged)?;
+    println!(
+        "{} edição(ões) aplicada(s) e commitada(s): {}",
+        edits.len(),
+        names.join(", ")
+    );
+    Ok(())
+}
+
+/// Grava todos os arquivos preparados e faz um único commit. Devolve os nomes distintos.
+fn write_and_commit(
+    root: &Path,
+    staged: &[(PathBuf, String, String)],
+) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = Vec::new();
-    for (path, name, new) in &staged {
+    for (path, name, new) in staged {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -95,14 +110,62 @@ fn apply_reply(root: &Path, dry: bool, reply: &str) -> Result<(), String> {
     }
     let mut add: Vec<&str> = vec!["add", "--"];
     add.extend(names.iter().map(String::as_str));
-    git(&root, &add)?;
+    git(root, &add)?;
     let msg = format!("mini-aider-codex: edita {}", names.join(", "));
-    git(&root, &["commit", "-q", "-m", &msg])?;
-    println!(
-        "{} edição(ões) aplicada(s) e commitada(s): {}",
-        edits.len(),
-        names.join(", ")
-    );
+    git(root, &["commit", "-q", "-m", &msg])?;
+    Ok(names)
+}
+
+/// Modo whole: o modelo devolveu arquivos inteiros. Só aceitamos arquivos passados com --file.
+fn apply_whole(
+    root: &Path,
+    reply: &str,
+    allowed: &[String],
+    allow_shrink: bool,
+    do_apply: bool,
+) -> Result<(), String> {
+    let blocks = whole::parse_whole(reply)?;
+    if blocks.is_empty() {
+        return Err("nenhum bloco de arquivo inteiro encontrado".into());
+    }
+    let norm = |s: &str| s.strip_prefix("./").unwrap_or(s).to_string();
+    let mut staged: Vec<(PathBuf, String, String)> = Vec::new();
+    for b in blocks {
+        if !allowed.iter().any(|f| norm(f) == b.path) {
+            return Err(format!(
+                "{}: o modelo propôs um arquivo que você não passou com --file; recusado",
+                b.path
+            ));
+        }
+        let path = edit::safe_path(root, &b.path)?;
+        let old = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", b.path))?;
+        if old == b.content {
+            println!("{}: sem mudanças", b.path);
+            continue;
+        }
+        if whole::shrinks(&old, &b.content) && !allow_shrink {
+            return Err(format!(
+                "{}: o arquivo encolheria de {} para {} linhas; parece resposta incompleta. \
+                 Use --allow-shrink se for isso mesmo que você quer.",
+                b.path,
+                old.lines().count(),
+                b.content.lines().count()
+            ));
+        }
+        println!("--- {}", b.path);
+        print!("{}", whole::diff(&old, &b.content));
+        staged.push((path, b.path, b.content));
+    }
+    if staged.is_empty() {
+        println!("nada a aplicar");
+        return Ok(());
+    }
+    if !do_apply {
+        println!("(sem --apply: nada foi gravado)");
+        return Ok(());
+    }
+    let names = write_and_commit(root, &staged)?;
+    println!("arquivo(s) gravado(s) e commitado(s): {}", names.join(", "));
     Ok(())
 }
 
@@ -112,6 +175,8 @@ fn chat(args: &[String]) -> Result<(), String> {
     let mut files: Vec<String> = Vec::new();
     let mut do_apply = false;
     let mut stream = true;
+    let mut whole_mode = false;
+    let mut allow_shrink = false;
     let mut prompt: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -123,10 +188,22 @@ fn chat(args: &[String]) -> Result<(), String> {
             "--file" => files.push(it.next().ok_or("--file precisa de valor")?.clone()),
             "--apply" => do_apply = true,
             "--no-stream" => stream = false,
+            "--whole" => whole_mode = true,
+            "--allow-shrink" => allow_shrink = true,
             other => prompt = Some(other.to_string()),
         }
     }
     let prompt = prompt.ok_or("faltou o pedido entre aspas")?;
+    if whole_mode && files.is_empty() {
+        return Err(
+            "--whole exige ao menos um --file (só esses arquivos podem ser reescritos)".into(),
+        );
+    }
+    let system = if whole_mode {
+        whole::SYSTEM_WHOLE
+    } else {
+        llm::SYSTEM
+    };
     let cfg = config::load(cfg_path.as_deref())?;
     let mut user = format!("Mapa do repositório:\n{}\n", repomap::build(&root));
     for f in &files {
@@ -138,18 +215,20 @@ fn chat(args: &[String]) -> Result<(), String> {
     eprintln!("[{} @ {} / {}]", cfg.provider, cfg.base_url, cfg.model);
     let reply = if stream {
         use std::io::Write;
-        let r = llm::chat_stream(&cfg, &user, &mut |p| {
+        let r = llm::chat_stream(&cfg, system, &user, &mut |p| {
             print!("{p}");
             let _ = std::io::stdout().flush();
         })?;
         println!();
         r
     } else {
-        let r = llm::chat(&cfg, &user)?;
+        let r = llm::chat(&cfg, system, &user)?;
         println!("{r}");
         r
     };
-    if do_apply {
+    if whole_mode {
+        apply_whole(&root, &reply, &files, allow_shrink, do_apply)?;
+    } else if do_apply {
         apply_reply(&root, false, &reply)?;
     }
     Ok(())
