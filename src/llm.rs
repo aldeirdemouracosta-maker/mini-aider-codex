@@ -7,10 +7,19 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-pub const SYSTEM: &str = "Você edita código. Para cada alteração, responda com o caminho do arquivo \
-em uma linha e depois um bloco neste formato exato:\n\
+pub const SYSTEM: &str = "Você edita código. Responda SOMENTE com blocos de edição, sem explicações e sem cercas de código (```).\n\
+Cada bloco tem o caminho do arquivo em uma linha, depois o bloco exatamente neste formato:\n\
 <<<<<<< SEARCH\n(trecho existente, idêntico ao arquivo)\n=======\n(trecho novo)\n>>>>>>> REPLACE\n\
-O trecho SEARCH deve aparecer exatamente uma vez no arquivo. Para criar um arquivo, deixe SEARCH vazio.";
+O trecho SEARCH deve aparecer exatamente uma vez no arquivo. Para criar um arquivo, deixe SEARCH vazio.\n\
+\n\
+Exemplo. Pedido: troque 2 por 3 em soma.rs\n\
+Resposta:\n\
+soma.rs\n\
+<<<<<<< SEARCH\n\
+    let n = 2;\n\
+=======\n\
+    let n = 3;\n\
+>>>>>>> REPLACE";
 
 pub fn build_request(c: &Config, user: &str) -> Value {
     json!({
