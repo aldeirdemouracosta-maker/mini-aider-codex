@@ -1,0 +1,68 @@
+# mini-aider-codex
+
+Protótipo mínimo em **Rust** e **Assembly x86-64** que junta ideias do [Aider](https://github.com/aider-ai/aider) (edições `SEARCH/REPLACE`, repo map, commit automático) e do [Codex CLI](https://github.com/openai/codex) (confinamento de caminhos, aprovação de ações). Fala com LLMs locais: Ollama, LM Studio e llama.cpp.
+
+> Estado: protótipo. Os testes de rede usaram só servidores simulados, nunca um Ollama, LM Studio ou llama.cpp de verdade.
+
+## Uso
+
+```bash
+cargo build --release
+B=target/release/mini-aider-codex
+
+$B map .                                   # mapa de definições do repositório
+$B apply --root . resposta.txt             # aplica blocos SEARCH/REPLACE e faz commit
+$B apply --root . --dry-run resposta.txt   # só mostra o que editaria
+$B chat --root . --file src/a.rs --apply "troque a saudação"   # pede ao LLM, aplica e commita
+$B chat --no-stream "pedido"               # resposta inteira, sem streaming
+$B config --init                           # cria mini-aider.conf de exemplo
+$B config                                  # mostra a configuração resolvida
+```
+
+Formato que o modelo deve responder:
+
+```
+src/a.rs
+<<<<<<< SEARCH
+    println!("ola");
+=======
+    println!("olá, mundo");
+>>>>>>> REPLACE
+```
+
+## Configuração
+
+Arquivo `mini-aider.conf` (ou `~/.config/mini-aider/config`), com `chave = valor`:
+
+```
+provider = ollama     # ollama | lmstudio | llamacpp (ou "llama")
+model = qwen2.5-coder
+# base_url = http://127.0.0.1:11434/v1
+# api_key = ...
+timeout = 120
+```
+
+| provider | endereço padrão |
+|---|---|
+| `ollama` | `http://127.0.0.1:11434/v1` |
+| `lmstudio` | `http://127.0.0.1:1234/v1` |
+| `llamacpp` | `http://127.0.0.1:8080/v1` |
+
+Variáveis `MINI_PROVIDER`, `MINI_BASE_URL`, `MINI_MODEL` e `MINI_API_KEY` têm prioridade sobre o arquivo. Só `http://` é aceito, e endereços fora do loopback são recusados, a menos que `allow_remote = true`.
+
+## Segurança
+
+- Caminhos absolutos ou com `..` são recusados.
+- O trecho `SEARCH` precisa existir **uma única vez** no arquivo.
+- Tudo ou nada: se uma edição falha, nenhum arquivo é alterado.
+- O código do repositório só é enviado a servidores em loopback por padrão.
+
+## Testes
+
+```bash
+cargo test
+```
+
+A busca de substring é uma rotina em Assembly (SSE2) em Linux x86-64. Nos demais sistemas entra uma versão em Rust puro. O CI roda em Ubuntu x86-64, Ubuntu ARM e Windows; o macOS não é testado.
+
+Propriedades que valeria verificar formalmente: [`PROPRIEDADES.md`](PROPRIEDADES.md).
