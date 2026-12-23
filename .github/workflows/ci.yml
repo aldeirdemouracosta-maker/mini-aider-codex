@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-latest exercita o Assembly x86-64; os demais exercitam a versão em Rust puro.
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
