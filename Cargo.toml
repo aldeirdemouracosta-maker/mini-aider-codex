@@ -1,0 +1,7 @@
+[package]
+name = "mini-aider-codex"
+version = "0.1.0"
+edition = "2021"
+description = "Protótipo mínimo: edição SEARCH/REPLACE (Aider) + política de caminhos e loop em Rust (Codex), com busca em Assembly x86-64"
+
+[dependencies]
