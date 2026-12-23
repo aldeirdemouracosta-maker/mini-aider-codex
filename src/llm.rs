@@ -45,7 +45,12 @@ pub struct Chunked<R: BufRead> {
 
 impl<R: BufRead> Chunked<R> {
     pub fn new(inner: R) -> Self {
-        Chunked { inner, remaining: 0, need_crlf: false, done: false }
+        Chunked {
+            inner,
+            remaining: 0,
+            need_crlf: false,
+            done: false,
+        }
     }
 }
 
@@ -93,7 +98,10 @@ pub fn parse_sse<R: BufRead>(mut r: R, on_token: &mut dyn FnMut(&str)) -> Result
     let mut first = true;
     loop {
         line.clear();
-        if r.read_line(&mut line).map_err(|e| format!("leitura: {e}"))? == 0 {
+        if r.read_line(&mut line)
+            .map_err(|e| format!("leitura: {e}"))?
+            == 0
+        {
             break;
         }
         let t = line.trim();
@@ -102,18 +110,22 @@ pub fn parse_sse<R: BufRead>(mut r: R, on_token: &mut dyn FnMut(&str)) -> Result
         }
         if first && t.starts_with('{') {
             let mut rest = t.to_string();
-            r.read_to_string(&mut rest).map_err(|e| format!("leitura: {e}"))?;
+            r.read_to_string(&mut rest)
+                .map_err(|e| format!("leitura: {e}"))?;
             let reply = extract_reply(&rest)?;
             on_token(&reply);
             return Ok(reply);
         }
         first = false;
-        let Some(data) = t.strip_prefix("data:") else { continue };
+        let Some(data) = t.strip_prefix("data:") else {
+            continue;
+        };
         let data = data.trim();
         if data == "[DONE]" {
             break;
         }
-        let v: Value = serde_json::from_str(data).map_err(|e| format!("evento SSE inválido: {e}"))?;
+        let v: Value =
+            serde_json::from_str(data).map_err(|e| format!("evento SSE inválido: {e}"))?;
         if let Some(err) = v.get("error") {
             return Err(format!("o servidor devolveu erro: {err}"));
         }
@@ -156,7 +168,9 @@ fn open(c: &Config, user: &str, stream: bool) -> Result<(String, BufReader<TcpSt
     })?;
     s.set_read_timeout(Some(timeout)).ok();
     s.set_write_timeout(Some(timeout)).ok();
-    s.write_all(req.as_bytes()).and_then(|_| s.write_all(payload.as_bytes())).map_err(|e| e.to_string())?;
+    s.write_all(req.as_bytes())
+        .and_then(|_| s.write_all(payload.as_bytes()))
+        .map_err(|e| e.to_string())?;
 
     let mut r = BufReader::new(s);
     let mut head = String::new();
@@ -174,7 +188,10 @@ fn open(c: &Config, user: &str, stream: bool) -> Result<(String, BufReader<TcpSt
     if !status.contains(" 200") {
         let mut rest = String::new();
         let _ = r.read_to_string(&mut rest);
-        return Err(format!("HTTP: {status}\n{}", rest.chars().take(300).collect::<String>()));
+        return Err(format!(
+            "HTTP: {status}\n{}",
+            rest.chars().take(300).collect::<String>()
+        ));
     }
     Ok((head, r))
 }
@@ -193,7 +210,11 @@ pub fn chat(c: &Config, user: &str) -> Result<String, String> {
 }
 
 /// Resposta em streaming: `on_token` recebe cada pedaço assim que chega.
-pub fn chat_stream(c: &Config, user: &str, on_token: &mut dyn FnMut(&str)) -> Result<String, String> {
+pub fn chat_stream(
+    c: &Config,
+    user: &str,
+    on_token: &mut dyn FnMut(&str),
+) -> Result<String, String> {
     let (head, r) = open(c, user, true)?;
     if head.to_lowercase().contains("transfer-encoding: chunked") {
         parse_sse(BufReader::new(Chunked::new(r)), on_token)
@@ -230,10 +251,16 @@ mod tests {
 
     #[test]
     fn sse_erro_e_json_comum() {
-        let e = parse_sse(std::io::Cursor::new("data: {\"error\":{\"message\":\"x\"}}\n"), &mut |_| {});
+        let e = parse_sse(
+            std::io::Cursor::new("data: {\"error\":{\"message\":\"x\"}}\n"),
+            &mut |_| {},
+        );
         assert!(e.is_err());
         let ok = r#"{"choices":[{"message":{"content":"inteira"}}]}"#;
-        assert_eq!(parse_sse(std::io::Cursor::new(ok), &mut |_| {}).unwrap(), "inteira");
+        assert_eq!(
+            parse_sse(std::io::Cursor::new(ok), &mut |_| {}).unwrap(),
+            "inteira"
+        );
         assert!(parse_sse(std::io::Cursor::new("data: {quebrado\n"), &mut |_| {}).is_err());
     }
 
@@ -241,11 +268,18 @@ mod tests {
     fn chunked_decodifica() {
         let raw = "5\r\nhello\r\n7\r\n, mundo\r\n0\r\n\r\n";
         let mut out = String::new();
-        Chunked::new(std::io::Cursor::new(raw)).read_to_string(&mut out).unwrap();
+        Chunked::new(std::io::Cursor::new(raw))
+            .read_to_string(&mut out)
+            .unwrap();
         assert_eq!(out, "hello, mundo");
         // evento SSE cortado no meio entre dois chunks continua inteiro
-        let raw = "9\r\ndata: {\"c\r\n25\r\nhoices\":[{\"delta\":{\"content\":\"x\"}}]}\n\r\n0\r\n\r\n";
-        let full = parse_sse(BufReader::new(Chunked::new(std::io::Cursor::new(raw))), &mut |_| {}).unwrap();
+        let raw =
+            "9\r\ndata: {\"c\r\n25\r\nhoices\":[{\"delta\":{\"content\":\"x\"}}]}\n\r\n0\r\n\r\n";
+        let full = parse_sse(
+            BufReader::new(Chunked::new(std::io::Cursor::new(raw))),
+            &mut |_| {},
+        )
+        .unwrap();
         assert_eq!(full, "x");
     }
 

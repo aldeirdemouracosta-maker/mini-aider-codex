@@ -49,45 +49,90 @@ pub fn parse(text: &str) -> Result<Config, String> {
         let (k, v) = line
             .split_once('=')
             .ok_or_else(|| format!("linha {}: esperado 'chave = valor'", n + 1))?;
-        kv.push((k.trim().to_lowercase(), v.trim().trim_matches('"').to_string()));
+        kv.push((
+            k.trim().to_lowercase(),
+            v.trim().trim_matches('"').to_string(),
+        ));
     }
-    let get = |k: &str| kv.iter().rev().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+    let get = |k: &str| {
+        kv.iter()
+            .rev()
+            .find(|(a, _)| a == k)
+            .map(|(_, v)| v.clone())
+    };
     for (k, _) in &kv {
-        if !["provider", "base_url", "model", "api_key", "timeout", "allow_remote"].contains(&k.as_str()) {
+        if ![
+            "provider",
+            "base_url",
+            "model",
+            "api_key",
+            "timeout",
+            "allow_remote",
+        ]
+        .contains(&k.as_str())
+        {
             return Err(format!("chave desconhecida: {k}"));
         }
     }
     let mut c = Config::default();
     if let Some(p) = get("provider") {
         let (url, model) = preset(&p).ok_or_else(|| {
-            format!("provider desconhecido: {p} (use ollama, lmstudio, llamacpp ou defina base_url)")
+            format!(
+                "provider desconhecido: {p} (use ollama, lmstudio, llamacpp ou defina base_url)"
+            )
         })?;
         c.provider = p;
         c.base_url = url.into();
         c.model = model.into();
     }
-    if let Some(v) = get("base_url") { c.base_url = v; c.provider = "custom".into(); }
-    if let Some(v) = get("model") { c.model = v; }
-    if let Some(v) = get("api_key") { if !v.is_empty() { c.api_key = Some(v); } }
-    if let Some(v) = get("timeout") { c.timeout_secs = v.parse().map_err(|_| "timeout inválido")?; }
-    if let Some(v) = get("allow_remote") { c.allow_remote = v == "true"; }
+    if let Some(v) = get("base_url") {
+        c.base_url = v;
+        c.provider = "custom".into();
+    }
+    if let Some(v) = get("model") {
+        c.model = v;
+    }
+    if let Some(v) = get("api_key") {
+        if !v.is_empty() {
+            c.api_key = Some(v);
+        }
+    }
+    if let Some(v) = get("timeout") {
+        c.timeout_secs = v.parse().map_err(|_| "timeout inválido")?;
+    }
+    if let Some(v) = get("allow_remote") {
+        c.allow_remote = v == "true";
+    }
     Ok(c)
 }
 
 fn env_overrides(c: &mut Config) -> Result<(), String> {
     if let Ok(p) = std::env::var("MINI_PROVIDER") {
         let (url, model) = preset(&p).ok_or_else(|| format!("MINI_PROVIDER desconhecido: {p}"))?;
-        c.provider = p; c.base_url = url.into(); c.model = model.into();
+        c.provider = p;
+        c.base_url = url.into();
+        c.model = model.into();
     }
-    if let Ok(v) = std::env::var("MINI_BASE_URL") { c.base_url = v; c.provider = "custom".into(); }
-    if let Ok(v) = std::env::var("MINI_MODEL") { c.model = v; }
-    if let Ok(v) = std::env::var("MINI_API_KEY") { if !v.is_empty() { c.api_key = Some(v); } }
+    if let Ok(v) = std::env::var("MINI_BASE_URL") {
+        c.base_url = v;
+        c.provider = "custom".into();
+    }
+    if let Ok(v) = std::env::var("MINI_MODEL") {
+        c.model = v;
+    }
+    if let Ok(v) = std::env::var("MINI_API_KEY") {
+        if !v.is_empty() {
+            c.api_key = Some(v);
+        }
+    }
     Ok(())
 }
 
 pub fn load(explicit: Option<&Path>) -> Result<Config, String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(p) = explicit { candidates.push(p.to_path_buf()); }
+    if let Some(p) = explicit {
+        candidates.push(p.to_path_buf());
+    }
     candidates.push(PathBuf::from("mini-aider.conf"));
     if let Ok(h) = std::env::var("HOME") {
         candidates.push(Path::new(&h).join(".config/mini-aider/config"));
@@ -95,7 +140,10 @@ pub fn load(explicit: Option<&Path>) -> Result<Config, String> {
     let mut cfg = Config::default();
     for p in &candidates {
         match std::fs::read_to_string(p) {
-            Ok(t) => { cfg = parse(&t).map_err(|e| format!("{}: {e}", p.display()))?; break; }
+            Ok(t) => {
+                cfg = parse(&t).map_err(|e| format!("{}: {e}", p.display()))?;
+                break;
+            }
             Err(_) if explicit != Some(p.as_path()) => continue,
             Err(e) => return Err(format!("{}: {e}", p.display())),
         }
@@ -107,23 +155,33 @@ pub fn load(explicit: Option<&Path>) -> Result<Config, String> {
 
 /// Divide `http://host:porta/caminho` em (host, porta, caminho). Só aceita http.
 pub fn split_url(url: &str) -> Result<(String, u16, String), String> {
-    let rest = url.strip_prefix("http://").ok_or_else(|| {
-        format!("só http:// é suportado (servidor local, sem TLS): {url}")
-    })?;
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("só http:// é suportado (servidor local, sem TLS): {url}"))?;
     let (hostport, path) = match rest.find('/') {
         Some(i) => (&rest[..i], rest[i..].trim_end_matches('/').to_string()),
         None => (rest, String::new()),
     };
     let (host, port) = match hostport.rsplit_once(':') {
-        Some((h, p)) => (h.to_string(), p.parse::<u16>().map_err(|_| format!("porta inválida em {url}"))?),
+        Some((h, p)) => (
+            h.to_string(),
+            p.parse::<u16>()
+                .map_err(|_| format!("porta inválida em {url}"))?,
+        ),
         None => (hostport.to_string(), 80),
     };
-    if host.is_empty() { return Err(format!("host vazio em {url}")); }
+    if host.is_empty() {
+        return Err(format!("host vazio em {url}"));
+    }
     Ok((host, port, path))
 }
 
 pub fn is_loopback(host: &str) -> bool {
-    host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]" || host.starts_with("127.")
+    host == "localhost"
+        || host == "127.0.0.1"
+        || host == "::1"
+        || host == "[::1]"
+        || host.starts_with("127.")
 }
 
 fn check_endpoint(c: &Config) -> Result<(), String> {
@@ -177,11 +235,20 @@ mod tests {
 
     #[test]
     fn url_e_loopback() {
-        assert_eq!(split_url("http://127.0.0.1:11434/v1").unwrap(), ("127.0.0.1".into(), 11434, "/v1".into()));
+        assert_eq!(
+            split_url("http://127.0.0.1:11434/v1").unwrap(),
+            ("127.0.0.1".into(), 11434, "/v1".into())
+        );
         assert!(split_url("https://api.exemplo.com/v1").is_err());
-        let remoto = Config { base_url: "http://10.0.0.5:8000/v1".into(), ..Config::default() };
+        let remoto = Config {
+            base_url: "http://10.0.0.5:8000/v1".into(),
+            ..Config::default()
+        };
         assert!(check_endpoint(&remoto).is_err());
-        let ok = Config { allow_remote: true, ..remoto };
+        let ok = Config {
+            allow_remote: true,
+            ..remoto
+        };
         assert!(check_endpoint(&ok).is_ok());
         assert!(check_endpoint(&Config::default()).is_ok());
     }

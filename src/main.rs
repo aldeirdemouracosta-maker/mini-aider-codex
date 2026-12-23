@@ -5,7 +5,7 @@ mod llm;
 mod repomap;
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn usage() -> ! {
@@ -18,8 +18,13 @@ fn usage() -> ! {
     std::process::exit(2)
 }
 
-fn git(root: &PathBuf, args: &[&str]) -> Result<String, String> {
-    let o = Command::new("git").arg("-C").arg(root).args(args).output().map_err(|e| e.to_string())?;
+fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+    let o = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .map_err(|e| e.to_string())?;
     if o.status.success() {
         Ok(String::from_utf8_lossy(&o.stdout).to_string())
     } else {
@@ -42,7 +47,9 @@ fn apply(args: &[String]) -> Result<(), String> {
     let reply = match input.as_deref() {
         Some("-") | None => {
             let mut s = String::new();
-            std::io::stdin().read_to_string(&mut s).map_err(|e| e.to_string())?;
+            std::io::stdin()
+                .read_to_string(&mut s)
+                .map_err(|e| e.to_string())?;
             s
         }
         Some(f) => std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?,
@@ -50,8 +57,8 @@ fn apply(args: &[String]) -> Result<(), String> {
     apply_reply(&root, dry, &reply)
 }
 
-fn apply_reply(root: &PathBuf, dry: bool, reply: &str) -> Result<(), String> {
-    let root = root.clone();
+fn apply_reply(root: &Path, dry: bool, reply: &str) -> Result<(), String> {
+    let root = root.to_path_buf();
     let edits = edit::parse_edits(reply)?;
     if edits.is_empty() {
         return Err("nenhum bloco SEARCH/REPLACE encontrado".into());
@@ -91,7 +98,11 @@ fn apply_reply(root: &PathBuf, dry: bool, reply: &str) -> Result<(), String> {
     git(&root, &add)?;
     let msg = format!("mini-aider-codex: edita {}", names.join(", "));
     git(&root, &["commit", "-q", "-m", &msg])?;
-    println!("{} edição(ões) aplicada(s) e commitada(s): {}", edits.len(), names.join(", "));
+    println!(
+        "{} edição(ões) aplicada(s) e commitada(s): {}",
+        edits.len(),
+        names.join(", ")
+    );
     Ok(())
 }
 
@@ -106,7 +117,9 @@ fn chat(args: &[String]) -> Result<(), String> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--root" => root = PathBuf::from(it.next().ok_or("--root precisa de valor")?),
-            "--config" => cfg_path = Some(PathBuf::from(it.next().ok_or("--config precisa de valor")?)),
+            "--config" => {
+                cfg_path = Some(PathBuf::from(it.next().ok_or("--config precisa de valor")?))
+            }
             "--file" => files.push(it.next().ok_or("--file precisa de valor")?.clone()),
             "--apply" => do_apply = true,
             "--no-stream" => stream = false,
@@ -158,10 +171,16 @@ fn main() {
                 if p.exists() {
                     Err("mini-aider.conf já existe; não sobrescrevi".to_string())
                 } else {
-                    std::fs::write(p, config::EXEMPLO).map_err(|e| e.to_string()).map(|_| println!("criado mini-aider.conf"))
+                    std::fs::write(p, config::EXEMPLO)
+                        .map_err(|e| e.to_string())
+                        .map(|_| println!("criado mini-aider.conf"))
                 }
             } else {
-                let path = args.iter().position(|a| a == "--config").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+                let path = args
+                    .iter()
+                    .position(|a| a == "--config")
+                    .and_then(|i| args.get(i + 1))
+                    .map(PathBuf::from);
                 config::load(path.as_deref()).map(|c| print!("{}", config::describe(&c)))
             }
         }

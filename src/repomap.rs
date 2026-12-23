@@ -5,8 +5,19 @@ use std::fs;
 use std::path::Path;
 
 const DEFS: &[&str] = &[
-    "pub fn ", "fn ", "pub struct ", "struct ", "pub enum ", "enum ", "pub trait ", "trait ",
-    "impl ", "def ", "class ", "function ", "export function ",
+    "pub fn ",
+    "fn ",
+    "pub struct ",
+    "struct ",
+    "pub enum ",
+    "enum ",
+    "pub trait ",
+    "trait ",
+    "impl ",
+    "def ",
+    "class ",
+    "function ",
+    "export function ",
 ];
 
 pub fn build(root: &Path) -> String {
@@ -34,7 +45,10 @@ fn walk(root: &Path, dir: &Path, out: &mut String) {
                 .map(|l| l.trim_end().trim_end_matches('{').trim_end())
                 .collect();
             if !defs.is_empty() {
-                out.push_str(&format!("{}:\n", p.strip_prefix(root).unwrap_or(&p).display()));
+                out.push_str(&format!(
+                    "{}:\n",
+                    p.strip_prefix(root).unwrap_or(&p).display()
+                ));
                 for d in defs {
                     out.push_str(&format!("  {d}\n"));
                 }
