@@ -1,7 +1,7 @@
-//! Busca de substring de bytes. Em x86-64 usa Assembly (System V ABI);
-//! em outras arquiteturas cai para uma versão em Rust puro.
+//! Busca de substring de bytes. Em Linux x86-64 usa Assembly (System V ABI, diretivas ELF);
+//! nos demais sistemas e arquiteturas cai para uma versão em Rust puro.
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 std::arch::global_asm!(
     r#"
     .text
@@ -96,21 +96,25 @@ mini_find:
 "#
 );
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 extern "C" {
     fn mini_find(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize) -> isize;
 }
 
 /// Índice da primeira ocorrência de `needle` em `hay`.
 pub fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
     {
         // SAFETY: os ponteiros e comprimentos vêm de slices válidos, e a rotina
         // só lê dentro de [0, len) de cada um.
         let r = unsafe { mini_find(hay.as_ptr(), hay.len(), needle.as_ptr(), needle.len()) };
-        if r < 0 { None } else { Some(r as usize) }
+        if r < 0 {
+            None
+        } else {
+            Some(r as usize)
+        }
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(all(target_arch = "x86_64", target_os = "linux")))]
     {
         if needle.is_empty() {
             return Some(0);
@@ -148,11 +152,19 @@ mod tests {
         // todas as combinações de hay (alfabeto {a,b}) até 12 bytes e needles até 4
         for hl in 0..=12usize {
             for hm in 0..(1u32 << hl) {
-                let hay: Vec<u8> = (0..hl).map(|b| if hm >> b & 1 == 1 { b'b' } else { b'a' }).collect();
+                let hay: Vec<u8> = (0..hl)
+                    .map(|b| if hm >> b & 1 == 1 { b'b' } else { b'a' })
+                    .collect();
                 for nl in 0..=4usize {
                     for nm in 0..(1u32 << nl) {
-                        let nd: Vec<u8> = (0..nl).map(|b| if nm >> b & 1 == 1 { b'b' } else { b'a' }).collect();
-                        assert_eq!(find_bytes(&hay, &nd), find_bytes_ref(&hay, &nd), "hay={hay:?} nd={nd:?}");
+                        let nd: Vec<u8> = (0..nl)
+                            .map(|b| if nm >> b & 1 == 1 { b'b' } else { b'a' })
+                            .collect();
+                        assert_eq!(
+                            find_bytes(&hay, &nd),
+                            find_bytes_ref(&hay, &nd),
+                            "hay={hay:?} nd={nd:?}"
+                        );
                     }
                 }
             }
@@ -164,12 +176,20 @@ mod tests {
         // ocorrência em cada posição, para tamanhos ao redor de múltiplos de 16
         for hl in [15usize, 16, 17, 31, 32, 33, 47, 48, 49, 64, 100] {
             for nl in [1usize, 2, 3, 16, 17] {
-                if nl > hl { continue; }
+                if nl > hl {
+                    continue;
+                }
                 for pos in 0..=(hl - nl) {
                     let mut hay = vec![b'x'; hl];
-                    for k in 0..nl { hay[pos + k] = b'a' + (k as u8 % 7); }
+                    for k in 0..nl {
+                        hay[pos + k] = b'a' + (k as u8 % 7);
+                    }
                     let nd: Vec<u8> = hay[pos..pos + nl].to_vec();
-                    assert_eq!(find_bytes(&hay, &nd), Some(pos), "hl={hl} nl={nl} pos={pos}");
+                    assert_eq!(
+                        find_bytes(&hay, &nd),
+                        Some(pos),
+                        "hl={hl} nl={nl} pos={pos}"
+                    );
                 }
             }
         }

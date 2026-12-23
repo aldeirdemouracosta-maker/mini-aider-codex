@@ -102,7 +102,12 @@ pub fn apply_to_text(original: &str, e: &Edit) -> Result<String, String> {
             e.path
         ));
     }
-    Ok(format!("{}{}{}", &original[..first], e.replace, &original[after..]))
+    Ok(format!(
+        "{}{}{}",
+        &original[..first],
+        e.replace,
+        &original[after..]
+    ))
 }
 
 #[cfg(test)]
@@ -116,7 +121,10 @@ mod tests {
         let ed = parse_edits(REPLY).unwrap();
         assert_eq!(ed.len(), 1);
         assert_eq!(ed[0].path, "src/a.txt");
-        assert_eq!(apply_to_text("x\nola\ny\n", &ed[0]).unwrap(), "x\nolá, mundo\ny\n");
+        assert_eq!(
+            apply_to_text("x\nola\ny\n", &ed[0]).unwrap(),
+            "x\nolá, mundo\ny\n"
+        );
     }
 
     #[test]
