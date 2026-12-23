@@ -11,7 +11,7 @@ use std::process::Command;
 fn usage() -> ! {
     eprintln!(
         "uso:\n  mini-aider-codex map [DIR]\n  mini-aider-codex apply [--root DIR] [--dry-run] [ARQUIVO_DA_RESPOSTA|-]\n\
-  mini-aider-codex config [--config ARQUIVO] [--init]\n  mini-aider-codex chat [--root DIR] [--config ARQUIVO] [--file F]... [--apply] \"pedido\"\n\
+  mini-aider-codex config [--config ARQUIVO] [--init]\n  mini-aider-codex chat [--root DIR] [--config ARQUIVO] [--file F]... [--apply] [--no-stream] \"pedido\"\n\
          \n`apply` lê uma resposta de modelo com blocos SEARCH/REPLACE (stdin se '-'),\n\
          aplica no repositório git em DIR e faz um commit automático."
     );
@@ -100,6 +100,7 @@ fn chat(args: &[String]) -> Result<(), String> {
     let mut cfg_path: Option<PathBuf> = None;
     let mut files: Vec<String> = Vec::new();
     let mut do_apply = false;
+    let mut stream = true;
     let mut prompt: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -108,6 +109,7 @@ fn chat(args: &[String]) -> Result<(), String> {
             "--config" => cfg_path = Some(PathBuf::from(it.next().ok_or("--config precisa de valor")?)),
             "--file" => files.push(it.next().ok_or("--file precisa de valor")?.clone()),
             "--apply" => do_apply = true,
+            "--no-stream" => stream = false,
             other => prompt = Some(other.to_string()),
         }
     }
@@ -121,8 +123,19 @@ fn chat(args: &[String]) -> Result<(), String> {
     }
     user.push_str(&format!("\nPedido: {prompt}\n"));
     eprintln!("[{} @ {} / {}]", cfg.provider, cfg.base_url, cfg.model);
-    let reply = llm::chat(&cfg, &user)?;
-    println!("{reply}");
+    let reply = if stream {
+        use std::io::Write;
+        let r = llm::chat_stream(&cfg, &user, &mut |p| {
+            print!("{p}");
+            let _ = std::io::stdout().flush();
+        })?;
+        println!();
+        r
+    } else {
+        let r = llm::chat(&cfg, &user)?;
+        println!("{r}");
+        r
+    };
     if do_apply {
         apply_reply(&root, false, &reply)?;
     }
