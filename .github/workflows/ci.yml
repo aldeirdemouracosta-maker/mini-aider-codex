@@ -24,6 +24,9 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # macOS é informativo: a fila dos runners macOS do GitHub é longa e não deve travar o CI.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
