@@ -24,14 +24,13 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # macOS é informativo: a fila dos runners macOS do GitHub é longa e não deve travar o CI.
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-latest exercita o Assembly x86-64; os demais exercitam a versão em Rust puro.
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
+        # ubuntu-latest exercita o Assembly x86-64; ARM e Windows exercitam a versão em Rust puro.
+        # macOS fora: os runners macOS do GitHub tiveram filas que terminaram em cancelamento.
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
