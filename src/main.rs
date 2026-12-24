@@ -11,8 +11,8 @@ use std::process::Command;
 
 fn usage() -> ! {
     eprintln!(
-        "uso:\n  mini-aider-codex map [DIR]\n  mini-aider-codex apply [--root DIR] [--dry-run] [ARQUIVO_DA_RESPOSTA|-]\n\
-  mini-aider-codex config [--config ARQUIVO] [--init]\n  mini-aider-codex chat [--root DIR] [--config ARQUIVO] [--file F]... [--apply] [--no-stream] [--whole [--allow-shrink]] \"pedido\"\n\
+        "uso:\n  mini-aider-codex map [DIR]\n  mini-aider-codex apply [--root DIR] [--dry-run] [--allow-shrink] [ARQUIVO_DA_RESPOSTA|-]\n\
+  mini-aider-codex config [--config ARQUIVO] [--init]\n  mini-aider-codex chat [--root DIR] [--config ARQUIVO] [--file F]... [--apply] [--no-stream] [--allow-shrink] [--whole] \"pedido\"\n\
          \n`apply` lê uma resposta de modelo com blocos SEARCH/REPLACE (stdin se '-'),\n\
          aplica no repositório git em DIR e faz um commit automático."
     );
@@ -36,12 +36,14 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
 fn apply(args: &[String]) -> Result<(), String> {
     let mut root = PathBuf::from(".");
     let mut dry = false;
+    let mut allow_shrink = false;
     let mut input = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--root" => root = PathBuf::from(it.next().ok_or("--root precisa de valor")?),
             "--dry-run" => dry = true,
+            "--allow-shrink" => allow_shrink = true,
             other => input = Some(other.to_string()),
         }
     }
@@ -55,10 +57,10 @@ fn apply(args: &[String]) -> Result<(), String> {
         }
         Some(f) => std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?,
     };
-    apply_reply(&root, dry, &reply)
+    apply_reply(&root, dry, allow_shrink, &reply)
 }
 
-fn apply_reply(root: &Path, dry: bool, reply: &str) -> Result<(), String> {
+fn apply_reply(root: &Path, dry: bool, allow_shrink: bool, reply: &str) -> Result<(), String> {
     let root = root.to_path_buf();
     let edits = edit::parse_edits(reply)?;
     if edits.is_empty() {
@@ -69,6 +71,16 @@ fn apply_reply(root: &Path, dry: bool, reply: &str) -> Result<(), String> {
     let mut staged: Vec<(PathBuf, String, String)> = Vec::new();
     for e in &edits {
         let path = edit::safe_path(&root, &e.path)?;
+        let gone = edit::removed_lines(e);
+        if gone > 0 && !allow_shrink {
+            return Err(format!(
+                "{}: a edição removeria {gone} linha(s) (SEARCH tem {}, REPLACE tem {}); \
+                 parece que o modelo omitiu código. Use --allow-shrink se for isso mesmo.",
+                e.path,
+                e.search.lines().count(),
+                e.replace.lines().count()
+            ));
+        }
         let current = staged
             .iter()
             .rev()
@@ -229,7 +241,7 @@ fn chat(args: &[String]) -> Result<(), String> {
     if whole_mode {
         apply_whole(&root, &reply, &files, allow_shrink, do_apply)?;
     } else if do_apply {
-        apply_reply(&root, false, &reply)?;
+        apply_reply(&root, false, allow_shrink, &reply)?;
     }
     Ok(())
 }

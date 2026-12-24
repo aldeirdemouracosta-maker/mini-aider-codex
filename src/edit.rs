@@ -85,6 +85,18 @@ pub fn safe_path(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(root.join(p))
 }
 
+/// Quantas linhas a edição tira do arquivo (SEARCH tem mais linhas que REPLACE).
+/// Zero se a edição só cria, mantém ou aumenta o texto.
+pub fn removed_lines(e: &Edit) -> usize {
+    if e.search.is_empty() {
+        return 0;
+    }
+    e.search
+        .lines()
+        .count()
+        .saturating_sub(e.replace.lines().count())
+}
+
 /// Aplica uma edição ao texto. SEARCH vazio cria/anexa conteúdo.
 /// A ocorrência precisa existir e ser única, senão a edição é recusada.
 pub fn apply_to_text(original: &str, e: &Edit) -> Result<String, String> {
@@ -137,6 +149,22 @@ mod tests {
     #[test]
     fn bloco_incompleto() {
         assert!(parse_edits("f.txt\n<<<<<<< SEARCH\na\n=======\nb\n").is_err());
+    }
+
+    #[test]
+    fn conta_linhas_removidas() {
+        let mk = |s: &str, r: &str| Edit {
+            path: "a".into(),
+            search: s.into(),
+            replace: r.into(),
+        };
+        // o caso real: o modelo trocou 1 linha e apagou 2 junto
+        assert_eq!(removed_lines(&mk("a\nb\nc\n", "A\n")), 2);
+        assert_eq!(removed_lines(&mk("a\nb\n", "A\nB\n")), 0);
+        assert_eq!(removed_lines(&mk("a\n", "A\nB\nC\n")), 0);
+        assert_eq!(removed_lines(&mk("", "novo\n")), 0);
+        // apagar tudo de propósito também conta como remoção
+        assert_eq!(removed_lines(&mk("a\nb\n", "")), 2);
     }
 
     #[test]
