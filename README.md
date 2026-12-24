@@ -55,6 +55,30 @@ timeout = 120
 
 Variáveis `MINI_PROVIDER`, `MINI_BASE_URL`, `MINI_MODEL` e `MINI_API_KEY` têm prioridade sobre o arquivo. Só `http://` é aceito, e endereços fora do loopback são recusados, a menos que `allow_remote = true`.
 
+## Testando com o LM Studio
+
+O LM Studio nunca foi testado com o protótipo. Para testar (os nomes dos menus mudam entre versões):
+
+1. No LM Studio, baixe e carregue um modelo de código pequeno (por exemplo um `qwen2.5-coder`) e inicie o servidor local (aba **Developer**, **Start Server**; porta padrão 1234). Pela CLI: `lms server start`.
+2. Confira que responde e anote o `id` do modelo: `curl http://127.0.0.1:1234/v1/models`.
+3. Num repositório git de teste, crie o `mini-aider.conf` com esse `id`:
+
+```
+provider = lmstudio
+model = ID-DO-MODELO
+timeout = 300
+```
+
+4. Rode primeiro o modo `--whole`, que foi o mais confiável nos testes com outros servidores. Sem `--apply`, só mostra o diff:
+
+```bash
+mini-aider-codex chat --file a.rs --whole "troque a mensagem impressa para: oi mundo"
+```
+
+5. Se o diff estiver certo, repita com `--apply`. Depois teste o modo padrão (`SEARCH/REPLACE`) e o `--no-stream`.
+
+Se der "não consegui conectar", o servidor local está desligado ou em outra porta; acrescente `base_url = http://127.0.0.1:PORTA/v1`. Se der erro de modelo, o `model` difere do `id` do passo 2. Resultados e erros são bem-vindos nas issues.
+
 ## Segurança
 
 - Caminhos absolutos ou com `..` são recusados.
