@@ -2,7 +2,7 @@
 
 Protótipo mínimo em **Rust** e **Assembly x86-64** que junta ideias do [Aider](https://github.com/aider-ai/aider) (edições `SEARCH/REPLACE`, repo map, commit automático) e do [Codex CLI](https://github.com/openai/codex) (só a ideia de confinar caminhos; não tem sandbox, execpolicy nem aprovações). Fala com LLMs locais: Ollama, LM Studio e llama.cpp.
 
-> Estado: protótipo. Os testes de rede usaram só servidores simulados, nunca um Ollama, LM Studio ou llama.cpp de verdade.
+> Estado: protótipo. Testado de verdade com Ollama e com o `llama-server` do llama.cpp, em modelos pequenos (qwen2.5-coder 1,5B e 7B) e pedidos simples. O LM Studio nunca foi testado.
 
 ## Uso
 
