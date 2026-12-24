@@ -15,6 +15,7 @@ $B apply --root . resposta.txt             # aplica blocos SEARCH/REPLACE e faz 
 $B apply --root . --dry-run resposta.txt   # só mostra o que editaria
 $B chat --root . --file src/a.rs --apply "troque a saudação"   # pede ao LLM, aplica e commita
 $B chat --no-stream "pedido"               # resposta inteira, sem streaming
+$B chat --file src/a.rs --whole --apply "pedido"   # modo whole: o modelo devolve o arquivo inteiro
 $B config --init                           # cria mini-aider.conf de exemplo
 $B config                                  # mostra a configuração resolvida
 ```
@@ -29,6 +30,10 @@ src/a.rs
     println!("olá, mundo");
 >>>>>>> REPLACE
 ```
+
+### Modo `--whole`
+
+Modelos que não seguem `SEARCH/REPLACE` (o `qwen2.5-coder:7b` no Ollama, por exemplo) costumam devolver o arquivo inteiro. Com `--whole` o protótipo aceita isso: mostra o diff e, com `--apply`, grava e faz o commit. Exige `--file`, e só esses arquivos podem ser reescritos. Recusa respostas cortadas, arquivos que o modelo não recebeu e respostas que reduzem o arquivo a menos da metade das linhas (`--allow-shrink` libera). Sem `--apply`, só mostra o diff.
 
 ## Configuração
 
@@ -62,6 +67,8 @@ Variáveis `MINI_PROVIDER`, `MINI_BASE_URL`, `MINI_MODEL` e `MINI_API_KEY` têm 
 ```bash
 cargo test
 ```
+
+Nos testes com o Ollama, o `qwen2.5-coder:1.5b` segue `SEARCH/REPLACE` em pedidos simples e o 7B só funcionou com `--whole`.
 
 A busca de substring é uma rotina em Assembly (SSE2) em Linux x86-64. Nos demais sistemas entra uma versão em Rust puro. O CI roda em Ubuntu x86-64, Ubuntu ARM e Windows; o macOS não é testado.
 

@@ -21,13 +21,13 @@ soma.rs\n\
     let n = 3;\n\
 >>>>>>> REPLACE";
 
-pub fn build_request(c: &Config, user: &str) -> Value {
+pub fn build_request(c: &Config, system: &str, user: &str) -> Value {
     json!({
         "model": c.model,
         "stream": false,
         "temperature": 0,
         "messages": [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": user}
         ]
     })
@@ -148,10 +148,15 @@ pub fn parse_sse<R: BufRead>(mut r: R, on_token: &mut dyn FnMut(&str)) -> Result
     Ok(full)
 }
 
-fn open(c: &Config, user: &str, stream: bool) -> Result<(String, BufReader<TcpStream>), String> {
+fn open(
+    c: &Config,
+    system: &str,
+    user: &str,
+    stream: bool,
+) -> Result<(String, BufReader<TcpStream>), String> {
     let (host, port, base_path) = split_url(&c.base_url)?;
     let path = format!("{base_path}/chat/completions");
-    let mut body = build_request(c, user);
+    let mut body = build_request(c, system, user);
     body["stream"] = Value::Bool(stream);
     let payload = body.to_string();
     let mut req = format!(
@@ -206,8 +211,8 @@ fn open(c: &Config, user: &str, stream: bool) -> Result<(String, BufReader<TcpSt
 }
 
 /// Resposta completa de uma vez (sem streaming).
-pub fn chat(c: &Config, user: &str) -> Result<String, String> {
-    let (head, mut r) = open(c, user, false)?;
+pub fn chat(c: &Config, system: &str, user: &str) -> Result<String, String> {
+    let (head, mut r) = open(c, system, user, false)?;
     let mut body = String::new();
     if head.to_lowercase().contains("transfer-encoding: chunked") {
         Chunked::new(r).read_to_string(&mut body)
@@ -221,10 +226,11 @@ pub fn chat(c: &Config, user: &str) -> Result<String, String> {
 /// Resposta em streaming: `on_token` recebe cada pedaço assim que chega.
 pub fn chat_stream(
     c: &Config,
+    system: &str,
     user: &str,
     on_token: &mut dyn FnMut(&str),
 ) -> Result<String, String> {
-    let (head, r) = open(c, user, true)?;
+    let (head, r) = open(c, system, user, true)?;
     if head.to_lowercase().contains("transfer-encoding: chunked") {
         parse_sse(BufReader::new(Chunked::new(r)), on_token)
     } else {
@@ -294,7 +300,7 @@ mod tests {
 
     #[test]
     fn corpo_da_requisicao() {
-        let r = build_request(&Config::default(), "faça X");
+        let r = build_request(&Config::default(), SYSTEM, "faça X");
         assert_eq!(r["messages"][1]["content"], "faça X");
         assert_eq!(r["stream"], false);
     }
