@@ -22,7 +22,7 @@ soma.rs\n\
 >>>>>>> REPLACE";
 
 pub fn build_request(c: &Config, system: &str, user: &str) -> Value {
-    json!({
+    let mut body = json!({
         "model": c.model,
         "stream": false,
         "temperature": 0,
@@ -30,7 +30,13 @@ pub fn build_request(c: &Config, system: &str, user: &str) -> Value {
             {"role": "system", "content": system},
             {"role": "user", "content": user}
         ]
-    })
+    });
+    // Com o cache de prompt, o llama-server respondeu diferente a pedidos idênticos.
+    // Só em servidor local: uma API remota pode rejeitar um campo que não conhece.
+    if !c.allow_remote {
+        body["cache_prompt"] = Value::Bool(false);
+    }
+    body
 }
 
 pub fn extract_reply(body: &str) -> Result<String, String> {
@@ -303,5 +309,13 @@ mod tests {
         let r = build_request(&Config::default(), SYSTEM, "faça X");
         assert_eq!(r["messages"][1]["content"], "faça X");
         assert_eq!(r["stream"], false);
+        assert_eq!(r["cache_prompt"], false);
+        let remoto = Config {
+            allow_remote: true,
+            ..Config::default()
+        };
+        assert!(build_request(&remoto, SYSTEM, "x")
+            .get("cache_prompt")
+            .is_none());
     }
 }
