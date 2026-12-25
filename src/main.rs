@@ -128,6 +128,26 @@ fn write_and_commit(
     Ok(names)
 }
 
+/// Pergunta no terminal. Sem resposta (stdin fechado) vale "não".
+fn confirm(question: &str) -> Result<bool, String> {
+    use std::io::Write;
+    eprint!("{question}");
+    std::io::stderr().flush().map_err(|e| e.to_string())?;
+    let mut answer = String::new();
+    std::io::stdin()
+        .read_line(&mut answer)
+        .map_err(|e| e.to_string())?;
+    Ok(matches!(answer.trim().to_lowercase().as_str(), "s" | "sim"))
+}
+
+/// O modelo ignorou SEARCH/REPLACE e mandou um dos arquivos pedidos inteiro?
+fn ignored_format(reply: &str, files: &[String]) -> Result<bool, String> {
+    if files.is_empty() || !edit::parse_edits(reply)?.is_empty() {
+        return Ok(false);
+    }
+    Ok(!whole::parse_whole(reply)?.is_empty())
+}
+
 /// Modo whole: o modelo devolveu arquivos inteiros. Só aceitamos arquivos passados com --file.
 fn apply_whole(
     root: &Path,
@@ -135,6 +155,7 @@ fn apply_whole(
     allowed: &[String],
     allow_shrink: bool,
     do_apply: bool,
+    fallback: bool,
 ) -> Result<(), String> {
     let blocks = whole::parse_whole(reply)?;
     if blocks.is_empty() {
@@ -164,6 +185,15 @@ fn apply_whole(
                 b.content.lines().count()
             ));
         }
+        // Na reserva o modelo não prometeu o arquivo completo: nenhuma linha pode sumir.
+        let (before, after) = (old.lines().count(), b.content.lines().count());
+        if fallback && after < before && !allow_shrink {
+            return Err(format!(
+                "{}: o arquivo iria de {before} para {after} linhas; pode ser só um trecho. \
+                 Use --allow-shrink se for isso mesmo que você quer.",
+                b.path
+            ));
+        }
         println!("--- {}", b.path);
         print!("{}", whole::diff(&old, &b.content));
         staged.push((path, b.path, b.content));
@@ -175,6 +205,9 @@ fn apply_whole(
     if !do_apply {
         println!("(sem --apply: nada foi gravado)");
         return Ok(());
+    }
+    if fallback && !confirm("Gravar e commitar estas mudanças? [s/N] ")? {
+        return Err("não confirmado; nada foi gravado".into());
     }
     let names = write_and_commit(root, &staged)?;
     println!("arquivo(s) gravado(s) e commitado(s): {}", names.join(", "));
@@ -239,7 +272,10 @@ fn chat(args: &[String]) -> Result<(), String> {
         r
     };
     if whole_mode {
-        apply_whole(&root, &reply, &files, allow_shrink, do_apply)?;
+        apply_whole(&root, &reply, &files, allow_shrink, do_apply, false)?;
+    } else if ignored_format(&reply, &files)? {
+        eprintln!("o modelo ignorou SEARCH/REPLACE; lendo a resposta como arquivo inteiro");
+        apply_whole(&root, &reply, &files, allow_shrink, do_apply, true)?;
     } else if do_apply {
         apply_reply(&root, false, allow_shrink, &reply)?;
     }
@@ -280,5 +316,24 @@ fn main() {
     if let Err(e) = res {
         eprintln!("erro: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detecta_formato_ignorado() {
+        let files = vec!["a.rs".to_string()];
+        let whole = "a.rs\n```\nfn a() {}\n```\n";
+        let sr = "a.rs\n<<<<<<< SEARCH\nx\n=======\ny\n>>>>>>> REPLACE\n";
+        assert!(ignored_format(whole, &files).unwrap());
+        assert!(!ignored_format(sr, &files).unwrap());
+        assert!(!ignored_format("só uma explicação", &files).unwrap());
+        // sem --file não há reserva
+        assert!(!ignored_format(whole, &[]).unwrap());
+        // resposta cortada é erro, não reserva
+        assert!(ignored_format("a.rs\n```\nfn a() {", &files).is_err());
     }
 }
