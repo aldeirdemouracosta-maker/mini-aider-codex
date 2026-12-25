@@ -35,6 +35,8 @@ src/a.rs
 
 No modo `SEARCH/REPLACE`, uma edição cujo REPLACE tem menos linhas que o SEARCH é recusada (o modelo pequeno às vezes apaga linhas vizinhas sem querer). `--allow-shrink` libera, em `chat` e em `apply`. A regra só conta linhas: um REPLACE com o mesmo número de linhas mas conteúdo errado passa, e mudanças que o modelo faz além do pedido continuam possíveis. Confira o resultado.
 
+Se o modelo ignorar o formato e mandar um arquivo passado com `--file` inteiro, o programa lê a resposta como no `--whole` e mostra o diff. Com `--apply`, só grava depois de você responder `s` (sem terminal, vale "não"), e recusa arquivos que perderiam linhas (`--allow-shrink` libera).
+
 Modelos que não seguem `SEARCH/REPLACE` (o `qwen2.5-coder:7b` no Ollama, por exemplo) costumam devolver o arquivo inteiro. Com `--whole` o protótipo aceita isso: mostra o diff e, com `--apply`, grava e faz o commit. Exige `--file`, e só esses arquivos podem ser reescritos. Recusa respostas cortadas, arquivos que o modelo não recebeu e respostas que reduzem o arquivo a menos da metade das linhas (`--allow-shrink` libera). Sem `--apply`, só mostra o diff.
 
 ## Configuração
