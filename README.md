@@ -39,6 +39,8 @@ Se o modelo ignorar o formato e mandar um arquivo passado com `--file` inteiro, 
 
 Em servidor local (`allow_remote` desligado) cada pedido leva `"cache_prompt": false`. No `llama-server` isso fez pedidos idênticos darem respostas idênticas; antes, com o 1,5B, só a primeira de 6 saía correta. No Ollama não teve efeito nos testes, e no LM Studio não foi testado.
 
+O repo map (`map` e o contexto de `chat`) deixa de fora o que o git ignora. Arquivos novos ainda sem commit e não ignorados continuam entrando. Fora de um repositório git, ou dentro de uma pasta que o git ignora, a pasta é percorrida inteira.
+
 Modelos que não seguem `SEARCH/REPLACE` (o `qwen2.5-coder:7b` no Ollama, por exemplo) costumam devolver o arquivo inteiro. Com `--whole` o protótipo aceita isso: mostra o diff e, com `--apply`, grava e faz o commit. Exige `--file`, e só esses arquivos podem ser reescritos. Recusa respostas cortadas, arquivos que o modelo não recebeu e respostas que reduzem o arquivo a menos da metade das linhas (`--allow-shrink` libera). Sem `--apply`, só mostra o diff.
 
 ## Configuração
